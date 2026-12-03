@@ -60,7 +60,9 @@ const YT_API = 'https://www.googleapis.com/youtube/v3/';
 function googleLogin(then) {
   if (!CONFIG.googleClientId) return say('Falta googleClientId en config.js');
   if (!window.google) return say('Google aún está cargando.');
+  say('Abriendo el acceso de Google…');
   google.accounts.oauth2.initTokenClient({ client_id: CONFIG.googleClientId,
+    error_callback: e => say(e.type === 'popup_failed_to_open' ? 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes.' : e.type === 'popup_closed' ? 'La ventana de Google se cerró antes de terminar.' : 'Google no pudo iniciar el acceso: ' + e.type),
     scope: 'https://www.googleapis.com/auth/youtube.readonly',
     callback: run(async r => { if (!r.access_token) throw Error('No se autorizó la cuenta.'); gToken = r.access_token; await then() }) }).requestAccessToken();
 }
