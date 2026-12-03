@@ -90,7 +90,7 @@ async function spotifyLogin() {
   const verifier = b64(crypto.getRandomValues(new Uint8Array(48))), state = b64(crypto.getRandomValues(new Uint8Array(16)));
   sessionStorage.verifier = verifier; sessionStorage.state = state;
   const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: CONFIG.spotifyClientId, response_type: 'code', redirect_uri: redirect, state, code_challenge_method: 'S256', code_challenge: challenge, scope: 'playlist-read-private playlist-read-collaborative' });
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: CONFIG.spotifyClientId, response_type: 'code', redirect_uri: redirect, state, code_challenge_method: 'S256', code_challenge: challenge, scope: 'playlist-read-private playlist-read-collaborative user-library-read', show_dialog: 'true' });
 }
 async function spotifyReturn() {
   const p = new URLSearchParams(location.search); if (!p.has('state')) return;
@@ -101,9 +101,10 @@ async function spotifyReturn() {
   const token = (await r.json()).access_token;
   const all = async url => { const out = []; while (url) { const d = await getJSON(url, token); out.push(...d.items); url = d.next } return out };
   const lists = await all('https://api.spotify.com/v1/me/playlists?limit=50');
-  picker('Spotify', lists.filter(Boolean).map(l => ({ id: l.id, name: l.name, img: l.images?.[0]?.url,
-    load: async () => (await all(`https://api.spotify.com/v1/playlists/${l.id}/items?limit=50`)).map(i => i.item || i.track).filter(t => t?.name)
-      .map(t => ({ title: t.name, artist: t.artists?.[0]?.name || 'Desconocido', img: t.album?.images?.[0]?.url })) })));
+  const toTrack = t => ({ title: t.name, artist: t.artists?.[0]?.name || 'Desconocido', img: t.album?.images?.[0]?.url });
+  const liked = { id: 'spotify-liked', name: 'Tus me gusta de Spotify', load: async () => (await all('https://api.spotify.com/v1/me/tracks?limit=50')).map(i => i.track).filter(t => t?.name).map(toTrack) };
+  picker('Spotify', [liked, ...lists.filter(Boolean).map(l => ({ id: l.id, name: l.name, img: l.images?.[0]?.url,
+    load: async () => (await all(`https://api.spotify.com/v1/playlists/${l.id}/items?limit=50`)).map(i => i.item || i.track).filter(t => t?.name).map(toTrack) }))]);
 }
 // ---------- Importación ----------
 function picker(source, lists) {
