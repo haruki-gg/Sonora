@@ -16,13 +16,13 @@ function show(title, cards) {
   $('title').textContent = title; $('chips').replaceChildren(); $('grid').replaceChildren(...cards);
 }
 function home() {
-  show('Tu biblioteca', library.map(p => card(p.name, `${p.source} · ${p.tracks.length} canciones`, p.img, () => open(p))));
+  show('Tu biblioteca', library.map(p => card(p.name, `${p.source} · ${p.tracks.length} canciones`, p.img, () => openList(p))));
   if (!library.length) say('Conecta una cuenta para importar playlists, o busca una canción.');
 }
-function open(p) { show(p.name, p.tracks.map((t, n) => card(t.title, t.artist, t.img, () => play(p.tracks, n)))) }
+function openList(p) { show(p.name, p.tracks.map((t, n) => card(t.title, t.artist, t.img, () => play(p.tracks, n)))) }
 function artists() {
   const all = library.flatMap(p => p.tracks), names = [...new Set(all.map(t => t.artist))].sort();
-  show('Artistas', names.map(a => { const l = all.filter(t => t.artist === a); return card(a, `${l.length} canciones`, l[0].img, () => open({ name: a, tracks: l })) }));
+  show('Artistas', names.map(a => { const l = all.filter(t => t.artist === a); return card(a, `${l.length} canciones`, l[0].img, () => openList({ name: a, tracks: l })) }));
 }
 
 window.onYouTubeIframeAPIReady = () => {
@@ -144,7 +144,7 @@ $('shuf').onclick = () => flip('shuf'); $('rep').onclick = () => flip('rep');
 $('vol').oninput = e => volume(e.target.value);
 $('seek').onchange = e => { if (current) player.seekTo(player.getDuration() * e.target.value / 1000, true) };
 setInterval(() => { if (current && ready && player.getDuration() && document.activeElement !== $('seek')) $('seek').value = player.getCurrentTime() / player.getDuration() * 1000 }, 1000);
-$('liked').onclick = () => { say(''); open(local('liked', 'Me gusta')) };
+$('liked').onclick = () => { say(''); openList(local('liked', 'Me gusta')) };
 $('addq').onclick = () => { if (need()) { upNext.push(current); say('Agregada a la cola') } };
 $('queueBtn').onclick = () => { say(''); show('A continuación', upNext.map((t, i) => card(t.title, t.artist + ' · tocar para quitar', t.img, () => { upNext.splice(i, 1); $('queueBtn').onclick() }))) };
 $('newpl').onclick = () => { $('plform').style.display = 'flex'; $('plname').focus() };
@@ -165,7 +165,7 @@ async function artistPage(id, name) {
   if (!up) throw Error('Este canal no tiene una lista disponible.');
   const items = await pages(`${YT_API}playlistItems?part=snippet&maxResults=50&playlistId=${up}`, gToken);
   const tracks = items.filter(i => i.snippet.videoOwnerChannelTitle).map(i => ytTrack(i.snippet, i.snippet.resourceId.videoId));
-  say(`${tracks.length} videos publicados en este canal`); open({ name, tracks });
+  say(`${tracks.length} videos publicados en este canal`); openList({ name, tracks });
 }
 $('asearch').onsubmit = e => { e.preventDefault(); const go = run(() => findArtists($('aq').value)); gToken ? go() : googleLogin(go) };
 home(); run(spotifyReturn)();
