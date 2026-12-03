@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const read = () => { try { return JSON.parse(localStorage.sonora) || [] } catch { return [] } };
-let library = read(), gToken = null, player = null, ready = false, queue = [], pos = 0;
+// recuerda el acceso de Google mientras siga vigente (cerca de una hora)
+const savedToken = () => { try { const t = JSON.parse(localStorage.sonoraGoogle); return t.until > Date.now() ? t.token : null } catch { return null } };
+let library = read(), gToken = savedToken(), player = null, ready = false, queue = [], pos = 0;
 const say = t => $('msg').textContent = t;
 const save = () => { try { localStorage.sonora = JSON.stringify(library) } catch { say('No se pudo guardar en este navegador.') } };
 const run = fn => async (...a) => { try { say(''); await fn(...a) } catch (e) { say(e.message) } };
@@ -51,7 +53,9 @@ const step = run(async d => {
 });
 
 async function getJSON(url, token) {
-  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  const useKey = !token && url.startsWith(YT_API) && CONFIG.youtubeApiKey;
+  const r = await fetch(useKey ? url + '&key=' + encodeURIComponent(CONFIG.youtubeApiKey) : url, useKey ? {} : { headers: { Authorization: 'Bearer ' + token } });
+  if (r.status === 401 && url.startsWith(YT_API)) { gToken = null; try { delete localStorage.sonoraGoogle } catch {} throw Error('El acceso de Google venció. Inténtalo de nuevo.') }
   if (!r.ok) { const e = await r.json().catch(() => ({})); throw Error(`Error ${r.status}: ${e.error?.message || 'no se pudo consultar'}`) }
   return r.json();
 }
@@ -64,11 +68,11 @@ function googleLogin(then) {
   google.accounts.oauth2.initTokenClient({ client_id: CONFIG.googleClientId,
     error_callback: e => say(e.type === 'popup_failed_to_open' ? 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes.' : e.type === 'popup_closed' ? 'La ventana de Google se cerró antes de terminar.' : 'Google no pudo iniciar el acceso: ' + e.type),
     scope: 'https://www.googleapis.com/auth/youtube.readonly',
-    callback: run(async r => { if (!r.access_token) throw Error('No se autorizó la cuenta.'); gToken = r.access_token; await then() }) }).requestAccessToken();
+    callback: run(async r => { if (!r.access_token) throw Error('No se autorizó la cuenta.'); gToken = r.access_token; try { localStorage.sonoraGoogle = JSON.stringify({ token: gToken, until: Date.now() + (r.expires_in - 60) * 1000 }) } catch {} await then() }) }).requestAccessToken();
 }
 const ytTrack = (s, id) => ({ videoId: id, title: s.title, artist: (s.videoOwnerChannelTitle || s.channelTitle || 'Desconocido').replace(/ - Topic$/, ''), img: s.thumbnails?.medium?.url });
 async function youtubeSearch(q) {
-  if (!gToken) throw Error('Conecta YouTube Music para buscar y reproducir.');
+  if (!gToken && !CONFIG.youtubeApiKey) throw Error('Conecta YouTube Music para buscar y reproducir.');
   const d = await getJSON(`${YT_API}search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=20&q=${encodeURIComponent(q)}`, gToken);
   const txt = s => new DOMParser().parseFromString(s, 'text/html').body.textContent;
   return d.items.map(i => { const t = ytTrack(i.snippet, i.id.videoId); t.title = txt(t.title); return t });
@@ -131,7 +135,7 @@ $('artists').onclick = () => { say(''); artists() };
 $('google').onclick = () => googleLogin(youtubePlaylists);
 $('spotify').onclick = run(spotifyLogin);
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-$('search').onsubmit = e => { e.preventDefault(); const go = run(async () => { const l = await youtubeSearch($('q').value); show('Resultados', l.map((t, n) => card(t.title, t.artist, t.img, () => play(l, n)))) }); gToken ? go() : googleLogin(go) };
+$('search').onsubmit = e => { e.preventDefault(); const go = run(async () => { const l = await youtubeSearch($('q').value); show('Resultados', l.map((t, n) => card(t.title, t.artist, t.img, () => play(l, n)))) }); gToken || CONFIG.youtubeApiKey ? go() : googleLogin(go) };
 const same = (a, b) => a.title === b.title && a.artist === b.artist;
 function local(id, name) { let p = library.find(x => x.id === id); if (!p) library.push(p = { id, name, source: 'Sonora', tracks: [] }); return p }
 const need = () => { if (!current) say('Primero reproduce una canción.'); return current };
@@ -167,5 +171,5 @@ async function artistPage(id, name) {
   const tracks = items.filter(i => i.snippet.videoOwnerChannelTitle).map(i => ytTrack(i.snippet, i.snippet.resourceId.videoId));
   say(`${tracks.length} videos publicados en este canal`); openList({ name, tracks });
 }
-$('asearch').onsubmit = e => { e.preventDefault(); const go = run(() => findArtists($('aq').value)); gToken ? go() : googleLogin(go) };
+$('asearch').onsubmit = e => { e.preventDefault(); const go = run(() => findArtists($('aq').value)); gToken || CONFIG.youtubeApiKey ? go() : googleLogin(go) };
 home(); run(spotifyReturn)();
